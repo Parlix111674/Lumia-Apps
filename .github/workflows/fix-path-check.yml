@@ -1,0 +1,62 @@
+
+name: Correct UWP Path Check
+
+on:
+  workflow_dispatch:
+
+jobs:
+  inspect:
+    runs-on: windows-2022
+
+    steps:
+      - name: Locate actual Visual Studio
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vs = & $vswhere -latest -products * -property installationPath
+
+          Write-Host "ACTUAL VS PATH: $vs"
+
+          $root = Join-Path $vs "MSBuild"
+
+          Write-Host "MSBUILD DIRECTORY:"
+          Get-ChildItem $root -Directory |
+            Select-Object -ExpandProperty FullName
+
+      - name: Search XAML targets
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vs = & $vswhere -latest -products * -property installationPath
+
+          $roots = @(
+            (Join-Path $vs "MSBuild"),
+            "${env:ProgramFiles(x86)}\Windows Kits\10"
+          )
+
+          foreach ($root in $roots) {
+            Write-Host "SEARCHING: $root"
+
+            if (Test-Path $root) {
+              Get-ChildItem $root -Filter "*Xaml*.targets" -Recurse -ErrorAction SilentlyContinue |
+                Select-Object -ExpandProperty FullName
+            }
+          }
+
+      - name: Inspect UWP components
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+
+          & $vswhere -latest -products * -format json
+
+          $vs = & $vswhere -latest -products * -property installationPath
+
+          $catalog = Join-Path $vs "catalog.json"
+
+          if (Test-Path $catalog) {
+            $data = Get-Content $catalog -Raw | ConvertFrom-Json
+            $data.packages |
+              Where-Object { $_.id -match "UWP|Universal|Xaml" } |
+              Format-List id, version
+          }
