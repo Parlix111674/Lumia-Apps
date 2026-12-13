@@ -1,0 +1,65 @@
+
+name: Check UWP Development Tools
+
+on:
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: windows-2022
+
+    steps:
+      - name: Locate MSBuild
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+
+          $vs = & $vswhere -latest -products * -property installationPath
+
+          Write-Host "Visual Studio: $vs"
+
+          $msbuild = Join-Path $vs "MSBuild\Current\Bin\MSBuild.exe"
+
+          if (Test-Path $msbuild) {
+            Write-Host "MSBUILD FOUND: $msbuild"
+            & $msbuild -version
+          } else {
+            Write-Error "MSBUILD NOT FOUND"
+            exit 1
+          }
+
+      - name: Check UWP workload
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+
+          $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Workload.Universal -property installationPath
+
+          if ($vs) {
+            Write-Host "UWP WORKLOAD FOUND: $vs"
+          } else {
+            Write-Host "UWP WORKLOAD NOT FOUND"
+          }
+
+      - name: Check UWP build targets
+        shell: pwsh
+        run: |
+          $root = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\2022\Enterprise\MSBuild\Microsoft"
+
+          $targets = Get-ChildItem $root -Filter "Microsoft.Windows.UI.Xaml.CSharp.targets" -Recurse -ErrorAction SilentlyContinue
+
+          if ($targets) {
+            Write-Host "UWP TARGETS FOUND:"
+            $targets | Select-Object -ExpandProperty FullName
+          } else {
+            Write-Host "UWP TARGETS NOT FOUND"
+          }
+
+      - name: Check ARM packaging tools
+        shell: pwsh
+        run: |
+          $root = "${env:ProgramFiles(x86)}\Windows Kits\10\bin"
+
+          Get-ChildItem $root -Filter MakeAppx.exe -Recurse |
+            Where-Object { $_.FullName -match "\\x86\\" } |
+            Select-Object -ExpandProperty FullName
