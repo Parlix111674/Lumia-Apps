@@ -1,0 +1,73 @@
+
+name: Deep UWP Diagnostics
+
+on:
+  workflow_dispatch:
+
+jobs:
+  inspect:
+    runs-on: windows-2022
+
+    steps:
+      - name: Locate Visual Studio and MSBuild
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vs = & $vswhere -latest -products * -property installationPath
+
+          Write-Host "VS PATH: $vs"
+
+          $msbuild = Join-Path $vs "MSBuild\Current\Bin\MSBuild.exe"
+
+          if (Test-Path $msbuild) {
+            Write-Host "MSBUILD: FOUND"
+            & $msbuild -version
+          } else {
+            Write-Host "MSBUILD: MISSING"
+          }
+
+      - name: Search XAML targets
+        shell: pwsh
+        run: |
+          $vs = "C:\Program Files (x86)\Microsoft Visual Studio\2022\Enterprise"
+
+          $files = Get-ChildItem $vs `
+            -Filter "Microsoft.Windows.UI.Xaml.CSharp.targets" `
+            -Recurse -ErrorAction SilentlyContinue
+
+          if ($files) {
+            Write-Host "XAML TARGETS FOUND:"
+            $files | ForEach-Object { Write-Host $_.FullName }
+          } else {
+            Write-Host "XAML TARGETS MISSING"
+          }
+
+      - name: Inspect UWP MSBuild directories
+        shell: pwsh
+        run: |
+          $root = "C:\Program Files (x86)\Microsoft Visual Studio\2022\Enterprise\MSBuild\Microsoft"
+
+          if (Test-Path $root) {
+            Get-ChildItem $root -Directory |
+              Select-Object -ExpandProperty Name
+          }
+
+      - name: Check UWP project templates
+        shell: pwsh
+        run: |
+          $vs = "C:\Program Files (x86)\Microsoft Visual Studio\2022\Enterprise"
+
+          $templates = Get-ChildItem $vs `
+            -Directory -Recurse -ErrorAction SilentlyContinue |
+            Where-Object { $_.FullName -match "UWP|Universal" }
+
+          $templates |
+            Select-Object -First 30 -ExpandProperty FullName
+
+      - name: Check ARM32 SDK tools
+        shell: pwsh
+        run: |
+          $root = "C:\Program Files (x86)\Windows Kits\10\bin"
+
+          Get-ChildItem $root -Filter MakeAppx.exe -Recurse |
+            ForEach-Object { Write-Host $_.FullName }
