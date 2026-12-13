@@ -1,0 +1,70 @@
+
+name: Check Windows Build Environment
+
+on:
+  workflow_dispatch:
+
+jobs:
+  diagnose:
+    runs-on: windows-2022
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check Windows version
+        shell: pwsh
+        run: |
+          Get-ComputerInfo |
+            Select-Object WindowsProductName,
+                          WindowsVersion,
+                          OsBuildNumber
+
+      - name: Find Visual Studio
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+
+          if (Test-Path $vswhere) {
+            & $vswhere -all -products * -format json
+          } else {
+            Write-Host "VSWHERE NOT FOUND"
+          }
+
+      - name: Check MSBuild
+        shell: pwsh
+        run: |
+          $msbuild = Get-Command MSBuild.exe -ErrorAction SilentlyContinue
+
+          if ($msbuild) {
+            Write-Host "MSBUILD FOUND: $($msbuild.Source)"
+          } else {
+            Write-Host "MSBUILD NOT FOUND"
+          }
+
+      - name: Check Windows SDK
+        shell: pwsh
+        run: |
+          $sdkPath = "${env:ProgramFiles(x86)}\Windows Kits\10\Include"
+
+          if (Test-Path $sdkPath) {
+            Get-ChildItem $sdkPath -Directory |
+              Select-Object Name
+          } else {
+            Write-Host "WINDOWS SDK NOT FOUND"
+          }
+
+      - name: Check APPX packaging tools
+        shell: pwsh
+        run: |
+          $makeappx = Get-ChildItem `
+            "${env:ProgramFiles(x86)}\Windows Kits\10\bin" `
+            -Filter MakeAppx.exe `
+            -Recurse `
+            -ErrorAction SilentlyContinue
+
+          if ($makeappx) {
+            $makeappx | Select-Object -ExpandProperty FullName
+          } else {
+            Write-Host "MAKEAPPX NOT FOUND"
+          }
